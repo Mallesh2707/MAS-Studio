@@ -313,9 +313,9 @@ struct Editor: View {
                 WorkflowPanel(studio: s).tabItem { Text("Workflow") }.tag("Workflow")
                 HStack(alignment:.top){
                     VStack{List(s.p.scenes.indices,id:\.self){i in Button(s.p.scenes[i].title ?? "Scene \(i+1)"){s.index=i}.foregroundStyle(i==s.index ? Color.accentColor : Color.primary)}
-                        Button("Add scene"){s.p.scenes.append(Shot());s.index=s.p.scenes.count-1}
-                        HStack{Button("↑"){s.p.scenes.swapAt(s.index,s.index-1);s.index-=1}.disabled(s.index==0)
-                            Button("↓"){s.p.scenes.swapAt(s.index,s.index+1);s.index+=1}.disabled(s.index+1==s.p.scenes.count)}
+                        Button("Add scene"){s.p.scenes.append(Shot());s.index=s.p.scenes.count-1}.disabled(s.busy)
+                        HStack{Button("↑"){s.p.scenes.swapAt(s.index,s.index-1);s.index-=1}.disabled(s.busy || s.index==0)
+                            Button("↓"){s.p.scenes.swapAt(s.index,s.index+1);s.index+=1}.disabled(s.busy || s.index+1==s.p.scenes.count)}
                     }.frame(width:125)
                     ScrollView{VStack(alignment:.leading,spacing:10){
                         Text(s.p.scenes[s.index].title ?? "Scene \(s.index+1)").font(.headline)

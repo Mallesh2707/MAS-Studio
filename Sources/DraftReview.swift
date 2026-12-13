@@ -42,6 +42,16 @@ enum LocalReview {
         return safe.isEmpty ? "scene" : String(safe.prefix(64))
     }
 
+    // The batch holds a project snapshot. Before skipping or starting each
+    // pending draft, also verify that the live shot has not changed its handoff.
+    // The existing fingerprint subsequently checks the actual source/PNG bytes.
+    static func continuitySnapshotMatches(_ shot: Shot, live: Project) -> Bool {
+        guard let current = live.scenes.first(where: { $0.id == shot.id }),
+              current.continuityReference == shot.continuityReference else { return false }
+        guard let link = shot.continuityReference else { return true }
+        return current.image == shot.image && link.isAdjacent(to: current, in: live)
+    }
+
     static func fingerprint(_ shot: Shot, _ owner: Project) -> String? {
         guard !shot.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {return nil}
         var hash = SHA256()
@@ -88,6 +98,11 @@ extension Studio {
         }
         while !pending.isEmpty {
             let shot = pending.removeFirst()
+            guard LocalReview.continuitySnapshotMatches(shot, live: p) else {
+                batch = nil
+                message = "Scene order or continuity reference changed. Restart the draft sequence."
+                return
+            }
             let key = LocalReview.key(shot)
             guard let fingerprint = LocalReview.fingerprint(shot, owner) else {
                 batch = nil

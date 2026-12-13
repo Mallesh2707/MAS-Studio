@@ -76,6 +76,13 @@ No Mac test result is asserted by this change; run the commands on the Mac.
   target movie stays assigned; the new reference applies to future generation.
   Queued jobs use their saved project snapshots, not live edits; this preview's
   scheduler remains paused.
+- While a local job is busy, adding and reordering scenes in Scenes is disabled.
+  Before a pending draft is reused or started, the live handoff must still
+  match the snapshot. A changed source, order or reference stops the sequence.
+  The attachment also rejects changed source/target assignments and duplicate
+  source/target IDs. The regression suite exercises these guards without
+  invoking the renderer.
 - Cancellation discards the unattached result. The scanner checks cancellation
-  between frames and passes. No automatic generation, rendering, publishing,
+  between frames and passes; a blocked decoder read may delay cancellation.
+  No automatic generation, rendering, publishing,
   installation or model download is part of this handoff.

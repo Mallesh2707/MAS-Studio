@@ -83,8 +83,9 @@ enum ContinuityExtractor {
         proc.standardError = FileHandle.nullDevice
         try proc.run()
         defer {
-            if proc.isRunning { proc.terminate(); proc.waitUntilExit() }
+            // Release the read end before waiting on a cancelled writer.
             try? pipe.fileHandleForReading.close()
+            if proc.isRunning { proc.terminate(); proc.waitUntilExit() }
         }
         let value = try read(pipe.fileHandleForReading)
         proc.waitUntilExit()
@@ -149,7 +150,7 @@ enum ContinuityExtractor {
 // Snapshot stable identities before decoding off the main thread.
 struct ContinuityRequest: Sendable {
     let projectID, sourceID, targetID: UUID
-    let sourceVideo, previousImage: String
+    let sourceVideo, previousImage, previousVideo: String
     let previousReference: ContinuityReference?
 
     init(project: Project, targetIndex: Int) throws {
@@ -157,6 +158,9 @@ struct ContinuityRequest: Sendable {
             throw ContinuityFailure("The first scene has no preceding shot.")
         }
         let source = project.scenes[targetIndex-1], target = project.scenes[targetIndex]
+        guard source.id != target.id else {
+            throw ContinuityFailure("The preceding scene and target must have distinct scene IDs.")
+        }
         guard !source.video.isEmpty else {
             throw ContinuityFailure("Assign and review footage in the preceding scene first.")
         }
@@ -165,6 +169,7 @@ struct ContinuityRequest: Sendable {
         targetID = target.id
         sourceVideo = source.video
         previousImage = target.image
+        previousVideo = target.video
         previousReference = target.continuityReference
     }
 
@@ -187,7 +192,8 @@ struct ContinuityRequest: Sendable {
     func attach(_ capture: ContinuityCapture, to project: inout Project, directory: URL) throws {
         guard project.id == projectID, let i = project.scenes.firstIndex(where: { $0.id == targetID }), i > 0,
               project.scenes[i-1].id == sourceID, project.scenes[i-1].video == sourceVideo,
-              project.scenes[i].image == previousImage, project.scenes[i].continuityReference == previousReference,
+              project.scenes[i].image == previousImage, project.scenes[i].video == previousVideo,
+              project.scenes[i].continuityReference == previousReference,
               let source = LocalReview.file(sourceVideo, types: ["mp4", "mov", "m4v"]),
               source.path == capture.sourcePath, FileDigest.sha256(source.path) == capture.sourceDigest,
               capture.frameIndex >= 0, capture.frameIndex < capture.frameCount
@@ -198,6 +204,8 @@ struct ContinuityRequest: Sendable {
         let png = folder.appendingPathComponent("\(targetID.uuidString)-\(UUID().uuidString).png")
         try capture.png.write(to: png, options: .withoutOverwriting)
         guard let digest = FileDigest.sha256(png.path) else {
+            // This file was exclusively created by this request; never delete an older reference.
+            try? FileManager.default.removeItem(at: png)
             throw ContinuityFailure("Could not verify the new reference PNG.")
         }
         project.scenes[i].image = png.path

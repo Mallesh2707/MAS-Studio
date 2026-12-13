@@ -91,6 +91,21 @@ enum ContinuityTest {
         var edited = project
         edited.scenes[1].setManualReference("")
         try rejects("edited target during extraction rejected") { try request.attach(capture, to: &edited, directory: temp) }
+        var changedTargetTake = project
+        changedTargetTake.scenes[1].video = clip.path
+        try rejects("changed target take during extraction rejected") {
+            try request.attach(capture, to: &changedTargetTake, directory: temp)
+        }
+        var changedSourceTake = project
+        changedSourceTake.scenes[0].video = alternate.path
+        try rejects("changed source take during extraction rejected") {
+            try request.attach(capture, to: &changedSourceTake, directory: temp)
+        }
+        var duplicateID = project
+        duplicateID.scenes[1].id = duplicateID.scenes[0].id
+        try rejects("duplicate source and target identity rejected") {
+            _ = try ContinuityRequest(project: duplicateID, targetIndex: 1)
+        }
         try request.attach(capture, to: &project, directory: temp)
         guard let link = project.scenes[1].continuityReference,
               let fingerprint = LocalReview.fingerprint(project.scenes[1], project) else {
@@ -119,6 +134,19 @@ enum ContinuityTest {
         stale = roundTrip
         stale.scenes.swapAt(0,1)
         try require(LocalReview.fingerprint(stale.scenes[0], stale) == nil, "reordered source invalidates reference")
+
+        // Exercise the same pure guard used by nextDraft, without starting the renderer.
+        let snapshot = roundTrip.scenes[1]
+        try require(LocalReview.continuitySnapshotMatches(snapshot, live: roundTrip), "unchanged live handoff permits pending draft")
+        try require(!LocalReview.continuitySnapshotMatches(snapshot, live: stale), "live reorder rejects pending snapshot")
+        var changedLive = roundTrip
+        changedLive.scenes[0].video = alternate.path
+        try require(!LocalReview.continuitySnapshotMatches(snapshot, live: changedLive), "live source selection rejects pending snapshot")
+        changedLive = roundTrip
+        changedLive.scenes[1].setManualReference(manual.path)
+        try require(!LocalReview.continuitySnapshotMatches(snapshot, live: changedLive), "live reference replacement rejects pending snapshot")
+        try require(!LocalReview.continuitySnapshotMatches(target, live: roundTrip), "new live continuity rejects unlinked pending snapshot")
+        try require(LocalReview.continuitySnapshotMatches(target, live: legacy), "unlinked pending snapshot preserves legacy behavior")
 
         let studio = Studio(directory: temp.appendingPathComponent("Studio"))
         studio.p = project
