@@ -20,6 +20,12 @@ open ".build/MAS Studio.app"
 
 Choose **Motion → Try sample project** to load two editable prompts with no automatic generation. **Import prompts** reads a selected JSON file. **Export Wan2GP settings** calls the bundled [Open Generative AI](https://github.com/Anil-matcha/Open-Generative-AI/tree/03160dc4748417dee03d06c7d3bbf73873aac294) catalog in JavaScriptCore. It writes a vertical text-to-video settings file for a separate Wan2GP installation. The importer and exporter do not call an online endpoint. [Interchange details and supported inputs](Integration/README.md).
 
+## Version 2.1 · Detail and source review
+
+Choose **Full VAE** in Motion to decode a new performance with the original Wan decoder. Existing projects retain Preview until you switch. **Restore detail** runs a local Real-ESRGAN pass on a short, silent portrait clip, saving a new take with its own receipt. Play the new take at full size before choosing **Use take**. Inspect hair, eyes, hands and fine texture through movement. An upscaler can invent contours and smooth skin.
+
+**Source detail** shows the measured resolution and, when a matching edit receipt is available, the original source dimensions and percentage of the moving timeline enlarged. It excludes the cover from that percentage. See [engine setup](Engine/README.md) for dependencies. To check a cut from Terminal, run `".build/MAS Studio.app/Contents/MacOS/MASStudio" --source-detail /absolute/path/to/movie.mp4`.
+
 ## Make a video
 
 1. **Start a project.** Use the included example, open a MagicAstra scene project or build a reusable concept in ConceptKit. A project contains local paths. Keep the referenced files in place. Review imported projects before running them.

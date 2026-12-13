@@ -2,6 +2,101 @@ import SwiftUI
 import AppKit
 import Combine
 
+struct SourceDetail: Decodable, Sendable {
+    struct Segment: Decodable, Identifiable, Sendable {
+        let start: Int
+        let width, height: Int
+        let label: String
+        var id: Int { start }
+    }
+    let status, output, summary, advice: String
+    let sha256: String
+    let source_sha256: String?
+    let width, height, frames: Int
+    let restored: Bool
+    let can_restore: Bool?
+    let groups: [String]
+    let shots: [Segment]
+
+    static func inspect(_ url: URL, landscape: Bool = false) throws -> (SourceDetail, Data) {
+        guard let movie = LocalReview.movie(url.path) else {
+            throw NSError(domain: "Studio", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "Choose a readable local MP4, M4V or MOV file."])
+        }
+        let data = try AuditReport.run(movie, options: [landscape ? "--source-detail-landscape" : "--source-detail"])
+        let decoder = JSONDecoder()
+        if let error = try? decoder.decode(AuditReport.self, from: data).error {
+            throw NSError(domain: "Studio", code: 2, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+        return (try decoder.decode(Self.self, from: data), data)
+    }
+}
+
+private struct DetailPanel: View {
+    let report: SourceDetail
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(report.output).font(.headline.monospacedDigit())
+            Text(report.summary).fontWeight(.medium)
+            ForEach(report.groups, id: \.self) { Text($0).font(.callout.monospacedDigit()) }
+            Text(report.advice).font(.callout).foregroundStyle(.secondary)
+            if !report.shots.isEmpty {
+                DisclosureGroup("Shot sizes and timeline · \(report.shots.count) intervals") {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(report.shots) { shot in Text(shot.label).font(.caption.monospacedDigit()) }
+                    }.padding(.top, 6)
+                }
+            }
+        }.textSelection(.enabled)
+    }
+}
+
+private final class DetailState: ObservableObject {
+    @Published var presented = false
+    @Published var detail: SourceDetail?
+    @Published var issue = ""
+}
+
+struct SourceDetailButton: View {
+    let file: URL
+    var landscape = false
+    @StateObject private var state = DetailState()
+
+    var body: some View {
+        Button("Source detail") {
+            state.detail = nil
+            state.issue = ""
+            state.presented = true
+        }.sheet(isPresented: $state.presented) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Label("Source detail", systemImage: "viewfinder").font(.title2.bold())
+                    Spacer()
+                    Button("Done") { state.presented = false }.keyboardShortcut(.defaultAction)
+                }
+                Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                Divider()
+                ScrollView {
+                    if let detail = state.detail { DetailPanel(report: detail).frame(maxWidth: .infinity, alignment: .leading) }
+                    else if !state.issue.isEmpty { Text(state.issue) }
+                    else { ProgressView("Checking file and receipt…") }
+                }
+            }.padding(22).frame(width: 530, height: 396)
+                .task(id: file) {
+                    let url = file, wide = landscape
+                    do {
+                        let report = try await Task.detached(priority: .utility) {
+                            try SourceDetail.inspect(url, landscape: wide).0
+                        }.value
+                        if !Task.isCancelled { state.detail = report }
+                    } catch {
+                        if !Task.isCancelled { state.issue = error.localizedDescription }
+                    }
+                }
+        }
+    }
+}
+
 struct AuditCheck: Decodable {
     let label: String
     let passed: Bool
@@ -9,6 +104,7 @@ struct AuditCheck: Decodable {
 }
 
 struct AuditReport: Decodable {
+    let detail: SourceDetail?
     let checks: [AuditCheck]?
     let opening: [String]?
     let fingerprint: String?
@@ -26,15 +122,18 @@ struct AuditReport: Decodable {
         return reviewed == AuditPanel.questions.count ? "Ready for publication review" : "Manual review pending"
     }
 
-    static func read(_ url: URL) throws -> AuditReport {
+    static func run(_ url: URL, options: [String] = []) throws -> Data {
         let task = Process(), output = Pipe()
         task.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/python3.13")
-        task.arguments = ["-I","-B",resources.appendingPathComponent("Sources/audit.py").path, url.path]
+        task.arguments = ["-I","-B",resources.appendingPathComponent("Sources/audit.py").path] + options + [url.path]
         task.standardOutput = output
         try task.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         task.waitUntilExit()
-        return try JSONDecoder().decode(Self.self, from: data)
+        return data
+    }
+    static func read(_ url: URL) throws -> AuditReport {
+        try JSONDecoder().decode(Self.self, from: run(url))
     }
 }
 
@@ -77,6 +176,11 @@ struct AuditPanel: View {
                     if let issue = report.error { Text(issue) }
                     ForEach(report.checks ?? [], id: \.label) { check in
                         Text("\(check.passed ? "Pass" : "Fix") · \(check.label) · \(check.detail)")
+                    }
+                    if let detail = report.detail {
+                        Divider()
+                        Text("Source detail").font(.headline)
+                        DetailPanel(report: detail)
                     }
                     Divider()
                     Text("Opening evidence · first three seconds").font(.headline)

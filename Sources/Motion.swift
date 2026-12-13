@@ -8,8 +8,13 @@ struct RenderSettings: Codable, Equatable {
     var seed = 1024
     var frames = 49
     var width = 384
+    var decoder: String?
+    var decoderChoice: String {
+        get { decoder ?? "preview" }
+        set { decoder = newValue == "full" ? "full" : nil }
+    }
     var title: String { model == "fast" ? "FastWan 2.2" : "Wan 2.2" }
-    var signature: String { "v1|\(model)|\(seed)|\(frames)|\(width)|" }
+    var signature: String { (decoderChoice == "full" ? "v2-full|" : "v1|") + "\(model)|\(seed)|\(frames)|\(width)|" }
     var dimensions: String {
         let h=[384:672,416:736,448:800,512:896][width] ?? 0
         return "\(width) × \(h)"
@@ -20,7 +25,7 @@ struct RenderSettings: Codable, Equatable {
     }
     func args(output: URL?, prompt:String, image:String, length:Int) -> [String] {
         var a=["-I","-B","-u", resources.appendingPathComponent("Engine/render.py").path,
-               output == nil ? "preflight" : "render","--model",model,"--root",engineRoot.path]
+               output == nil ? "preflight" : "render","--model",model,"--decoder",decoderChoice,"--root",engineRoot.path]
         if model == "fast" { a += ["--fast-model",Self.weights] }
         if let file=output {
             a += ["--output",file.path,"--prompt="+prompt,"--width",String(width),
@@ -40,6 +45,120 @@ enum FileDigest {
             while let block=try file.read(upToCount:1048576), !block.isEmpty { hash.update(data:block) }
         } catch {return nil}
         return hash.finalize().map {String(format:"%02x",$0)}.joined()
+    }
+}
+
+private struct DetailReceipt: Decodable, Sendable {
+    let output, sha256, source_sha256: String
+    let frames, width, height: Int
+
+    func verify(input: URL, expected: SourceDetail, destination: URL) throws {
+        guard output == destination.path, source_sha256 == expected.sha256,
+              frames == expected.frames, FileDigest.sha256(input.path) == expected.sha256,
+              LocalReview.movie(destination.path)?.path == destination.path else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let result = try SourceDetail.inspect(destination).0
+        guard result.sha256 == sha256, result.frames == frames,
+              result.width == width, result.height == height,
+              width > expected.width, height > expected.height,
+              result.restored, result.source_sha256 == source_sha256,
+              result.shots.first?.width == expected.width,
+              result.shots.first?.height == expected.height else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+}
+
+extension Studio {
+    func restoreDetail(_ path: String, expectedDigest: String? = nil) {
+        guard !busy, batch == nil, historyOK else {
+            message = "Finish the current job and check generation history first."
+            return
+        }
+        let python = engineRoot.appendingPathComponent("Engine/.venv/bin/python")
+        let script = resources.appendingPathComponent("Engine/detail.py")
+        guard FileManager.default.isExecutableFile(atPath: python.path),
+              FileManager.default.isReadableFile(atPath: script.path) else {
+            message = "Check the local detail engine and Python environment."
+            return
+        }
+        let shot = p.scenes[index], id = UUID()
+        let destination = queue.deletingLastPathComponent().appendingPathComponent("Exports")
+            .resolvingSymlinksInPath().appendingPathComponent("Detail-\(id.uuidString).mp4")
+        var item = GenerationRecord(id: id, projectID: p.id, sceneID: shot.id, projectName: p.name,
+            originalNumber: index+1, operation: "Restore detail", started: Date(), savedProject: projectURL)
+        item.outputPath = destination.path
+        item.shotKey = LocalReview.key(shot)
+        addRecord(item)
+        guard historyOK else { return }
+        busy = true
+        stopped = false
+        progress = 0
+        message = "Checking motion take…"
+        Task {
+            var ok = false
+            defer {
+                busy = false
+                process = nil
+                if stopped { message = "Restoration cancelled." }
+                finishRecord(id, ok && !stopped)
+            }
+            do {
+                let (input, source) = try await Task.detached(priority: .utility) {
+                    guard let clip = LocalReview.file(path, types: ["mp4"]) else {
+                        throw CocoaError(.fileReadUnsupportedScheme)
+                    }
+                    return (clip, try SourceDetail.inspect(clip).0)
+                }.value
+                guard !stopped else { return }
+                guard source.can_restore == true else {
+                    message = "Use a silent, single-track portrait MP4, 64–512 px wide, 96–896 px tall, 2–241 frames, square pixels and constant 1–60 fps."
+                    return
+                }
+                guard expectedDigest == nil || expectedDigest == source.sha256 else {
+                    message = "This take changed since generation. Check the original file."
+                    return
+                }
+                guard !FileManager.default.fileExists(atPath: destination.path) else {
+                    message = "The new output path is already in use."
+                    return
+                }
+                let task = Process(), pipe = Pipe()
+                task.executableURL = python
+                task.arguments = ["-I", "-B", script.path, "--input", input.path, "--output", destination.path]
+                task.standardOutput = pipe
+                task.standardError = pipe
+                process = task
+                message = "Restoring a new take locally. Your scene stays unchanged."
+                try task.run()
+                var receipt: DetailReceipt?
+                var tail = ""
+                for try await line in pipe.fileHandleForReading.bytes.lines {
+                    if let value = try? JSONDecoder().decode(DetailReceipt.self, from: Data(line.utf8)) {
+                        receipt = value
+                    } else if !line.isEmpty {
+                        tail = String(line.prefix(240))
+                    }
+                }
+                task.waitUntilExit()
+                guard !stopped else { return }
+                guard task.terminationStatus == 0, let receipt else {
+                    message = tail.isEmpty ? "The detail engine returned no verified result." : tail
+                    return
+                }
+                message = "Verifying the restored take and its source…"
+                try await Task.detached(priority: .utility) {
+                    try receipt.verify(input: input, expected: source, destination: destination)
+                }.value
+                guard !stopped, let i = history.firstIndex(where: { $0.id == id }) else { return }
+                history[i].digest = receipt.sha256
+                lastMovie = destination.path
+                progress = 1
+                message = "Saved \(receipt.width) × \(receipt.height). Compare faces and motion before using this take."
+                ok = true
+            } catch { message = error.localizedDescription }
+        }
     }
 }
 

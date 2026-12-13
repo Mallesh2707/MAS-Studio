@@ -78,16 +78,30 @@ struct MotionDesk: View {
                     Image(systemName:"play.rectangle.fill").font(.largeTitle).foregroundStyle(Color.accentColor)
                     VStack(alignment:.leading){
                         Text("Latest take").font(.headline)
-                        Text((t.recipe?.title ?? "Local") + " · " + t.started.formatted()).font(.caption).foregroundStyle(.secondary)
+                        Text((t.recipe?.title ?? t.operation) + " · " + t.started.formatted()).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    SourceDetailButton(file:URL(fileURLWithPath:file),landscape:studio.p.landscape)
                     Button("Play"){studio.openMovie(file)}
                     Button(selected.video==file ? "Selected" : "Use take"){studio.assign(t)}.disabled(selected.video==file)
+                }
+                if t.operation != "Restore detail" {
+                    Button("Restore detail") { studio.restoreDetail(file,expectedDigest:t.digest) }
+                        .help("Create a new local take. Inspect estimated detail before using it.")
                 }
             } else {
                 Label("Review each take before adding it to the cut.",systemImage:"play.rectangle").foregroundStyle(.secondary)
             }
-            if !selected.video.isEmpty { Button("Play assigned footage"){studio.openMovie(selected.video)} }
+            if !selected.video.isEmpty {
+                HStack {
+                    Button("Play assigned footage"){studio.openMovie(selected.video)}
+                    if selected.video != take?.outputPath {
+                        SourceDetailButton(file:URL(fileURLWithPath:selected.video),landscape:studio.p.landscape)
+                        Button("Restore detail") { studio.restoreDetail(selected.video) }
+                            .help("Restore the assigned clip into a separate take.")
+                    }
+                }
+            }
         }
     }
     private var modelColumn:some View {
@@ -108,9 +122,14 @@ struct MotionDesk: View {
                 }
             }
             Divider()
+            Picker("Decoder",selection:$studio.settings.decoderChoice) {
+                Text("Preview").tag("preview")
+                Text("Full VAE").tag("full")
+            }.help("Full VAE uses the original decoder for finer details and takes more time.")
             Picker("Size",selection:$studio.settings.width){
                 ForEach([384,416,448,512],id:\.self){ n in Text(RenderSettings(width:n).dimensions).tag(n) }
             }
+            Text("Take size before export. Enlarging to \(studio.p.landscape ? "1920 × 1080" : "1080 × 1920") can soften fine details.").font(.caption).foregroundStyle(.secondary)
             Stepper("Frames   \(studio.settings.frames)",value:$studio.settings.frames,in:17...97,step:4)
             Text(String(format:"%.2f seconds at 16 fps",Double(studio.settings.frames)/16)).font(.caption).foregroundStyle(.secondary)
             HStack {
@@ -206,7 +225,10 @@ struct Deliveries: View {
                         }.buttonStyle(.plain).accessibilityLabel("Play "+cut.url.lastPathComponent)
                         VStack(alignment:.leading,spacing:9){
                             Text(cut.url.deletingPathExtension().lastPathComponent).font(.title3.weight(.semibold)).lineLimit(1)
-                            Text(cut.info).foregroundStyle(.secondary)
+                            HStack {
+                                Text(cut.info).foregroundStyle(.secondary)
+                                SourceDetailButton(file:cut.url)
+                            }
                             HStack{
                                 Button("Play movie"){studio.openMovie(cut.url.path)}.buttonStyle(.borderedProminent)
                                 Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([cut.url])}

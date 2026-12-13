@@ -25,3 +25,15 @@ Connect AC power. Run only one worker at a time. Preflight checks the model and 
 Remove `--dry-run` to generate a real clip. Set `--fast-model` for a non-default FastWan location. Use `--image` with a local absolute reference path for image conditioning. Larger sizes and longer runs need more memory. The tested baseline is 384 × 672 at 16 fps. Higher presets are experimental. Keep the computer plugged in. MAS stops the renderer on power loss, cancellation or timeout. After a render it decodes the video and checks dimensions, duration and frame changes before assigning an output hash.
 
 The optional Hindi synthesizer expects a separately installed Supertonic 3 directory matching `Models/VoiceAudition-Supertonic3.*` with its Python environment, model license, helper, ONNX files and M1 or M3 voice style. Verify those inputs independently before use. See [voice loader](../Sources/local_voice.py) for the layout. Include AI disclosures in public work.
+
+## Full decoding and optional detail restoration
+
+In Motion choose **Full VAE**, or pass `--decoder full` to the renderer for preflight and generation. The full decoder uses 384-pixel tiles with 25% overlap to manage memory. Preview uses the small decoder and remains the default for older projects. Changing the decoder invalidates the earlier generation fingerprint. Check the raw frame quality before attempting restoration.
+
+For the optional second pass use a local Python 3.11+ environment with NumPy and [MLX](https://github.com/ml-explore/mlx) at `~/Desktop/MagicAstra/Engine/.venv/bin/python`. Install the original [general](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth) and [weak denoising](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-wdn-x4v3.pth) weight files, under their original names, in `~/Desktop/MagicAstra/Models/Real-ESRGAN`. The application checks both digests before unpacking numerical arrays. It does not execute pickle data. This implementation follows [Real-ESRGAN’s SRVGG architecture](https://github.com/xinntao/Real-ESRGAN/blob/master/realesrgan/archs/srvgg_arch.py). See the [upstream license](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE).
+
+```sh
+~/Desktop/MagicAstra/Engine/.venv/bin/python -I -B Engine/detail.py --input "$PWD/feather.mp4" --output "$PWD/feather-detail.mp4"
+```
+
+Use an upright, square-pixel, single-stream MP4 at a constant 1–60 fps with 2–241 frames. Source width must be 64–512 and height 96–896 in portrait orientation. The worker preserves cadence, uses reflected edge padding, fits the restored clip inside 1080 × 1920 and retains 20% of the scaled original image. It creates a matching review receipt and leaves existing files intact. The edit step handles final framing, narration and caption compositing. Source dimensions in the audit are evidence about enlargement and cannot measure acting quality or face fidelity.

@@ -449,10 +449,23 @@ struct Editor: View {
             do { try StudioTest.check(args[2]); exit(0) }
             catch { print(error.localizedDescription); exit(1) }
         }
+        if args.count == 3, args[1] == "--source-detail" {
+            do {
+                let (_, data) = try SourceDetail.inspect(URL(fileURLWithPath: args[2]))
+                FileHandle.standardOutput.write(data)
+                exit(0)
+            } catch {
+                print(error.localizedDescription)
+                exit(1)
+            }
+        }
         if args.count == 3, args[1] == "--audit" {
             do {
                 let report = try AuditReport.read(URL(fileURLWithPath: args[2]))
                 print(report.status(reviewed: 0, hold: report.hold))
+                if let detail = report.detail {
+                    for line in [detail.output, detail.summary] + detail.groups + [detail.advice] { print(line) }
+                }
                 for observation in report.opening ?? [] { print(observation) }
                 if let issue = report.error { print(issue) }
                 exit(report.checks?.allSatisfy(\.passed) == true ? 0 : 1)

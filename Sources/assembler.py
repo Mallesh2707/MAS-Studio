@@ -228,6 +228,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                    "-ar",48000,"-ac",2,"-c:a","pcm_s16le",voiced)
                 spoken.append(voiced)
             report.append({"shot":i,"clip":s["video"],"width":video_info["width"],"height":video_info["height"],
+                           "rotation":next((int(side["rotation"]) for side in video_info.get("side_data_list",[])
+                                            if "rotation" in side),0),
                            "voice_seconds":round(dur_voice,3),"beat_start_frame":total,"beat_frames":frames,
                            "caption":caption,"caption_position":placement,
                            "source_sha256":source_digest})

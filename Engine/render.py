@@ -65,6 +65,11 @@ def validate(x):
         if x.image:
             require(x.image.is_absolute() and x.image.is_file() and x.image.suffix.lower() in (".png",".jpg",".jpeg",".webp",".bmp",".tiff",".heic"),"Select a readable local reference image.")
 
+def decoder_args(x,tae):
+    if getattr(x,"decoder","preview")=="full":
+        return ["--vae-tiling","--vae-tile-size","384x384","--vae-tile-overlap","0.25"]
+    return ["--taesd",tae]
+
 def models(x):
     folder=x.root/"Models"
     runtime=folder/"MetalRuntime"
@@ -75,14 +80,14 @@ def models(x):
     vae=base/"split_files/vae/wan2.2_vae.safetensors"
     tae=base/"TAE/taew2_2.safetensors"
     cli=runtime/"sd-cli"
-    for path in [cli,runtime/"libstable-diffusion.dylib",enc,vae,tae,weights]:
+    for path in [cli,runtime/"libstable-diffusion.dylib",enc,vae,weights]+([] if getattr(x,"decoder","preview")=="full" else [tae]):
         if cancelled: raise InterruptedError()
         label=name if path==weights else path.name
         require(path.is_file(),"Missing local file · "+label)
         require(sha(path)==DIGESTS[label],"Unexpected SHA-256 · "+label)
     for exe in (cli,FF,PROBE):
         require(os.access(exe,os.X_OK),"Missing executable · "+Path(exe).name)
-    return [cli,"-M","vid_gen","--diffusion-model",weights,"--t5xxl",enc,"--vae",vae,"--taesd",tae,
+    return [cli,"-M","vid_gen","--diffusion-model",weights,"--t5xxl",enc,"--vae",vae,*decoder_args(x,tae),
             "--backend","diffusion=metal,vae=metal,te=metal","--max-vram","14"]
 
 def settings(x):
@@ -154,6 +159,7 @@ def main():
     p.add_argument("--prompt")
     p.add_argument("--image",type=Path)
     p.add_argument("--output",type=Path)
+    p.add_argument("--decoder",choices=("preview","full"),default="preview")
     p.add_argument("--width",type=int,choices=SIZES,default=384)
     p.add_argument("--frames",type=int,default=49)
     p.add_argument("--seed",type=int,default=1024)

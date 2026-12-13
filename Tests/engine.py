@@ -28,6 +28,13 @@ class Check(unittest.TestCase):
                         ("prompt"," "),("output",Path("relative.mp4"))]:
             with self.subTest(key=key),self.assertRaises(ValueError):
                 render.validate(SimpleNamespace(**{**vars(self.job),key:bad}))
+    def test_full_decoder_is_separate(self):
+        self.assertEqual(render.decoder_args(self.job,"preview.bin"),["--taesd","preview.bin"])
+        self.job.decoder="full"
+        flags=render.decoder_args(self.job,"preview.bin")
+        self.assertIn("--vae-tiling",flags)
+        self.assertNotIn("--taesd",flags)
+        self.assertNotIn("preview.bin",flags)
     def test_existing_output(self):
         self.job.output.write_bytes(b"keep")
         with self.assertRaises(ValueError):

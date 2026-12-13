@@ -8,7 +8,7 @@ contents="$app/Contents"
 assets="$contents/Resources"
 mkdir -p "$contents/MacOS" "$assets/Sources" "$assets/Engine" "$assets/Integration/examples" "$assets/Integration/Upstream" .build/Studio.iconset
 cp Sources/worker.py Sources/assembler.py Sources/local_voice.py Sources/audit.py "$assets/Sources/"
-cp Engine/render.py "$assets/Engine/"
+cp Engine/render.py Engine/detail.py "$assets/Engine/"
 cp Integration/import_oga.py "$assets/Integration/"
 cp Integration/examples/video_history.json Integration/examples/settings.json "$assets/Integration/examples/"
 cp Integration/Upstream/wan2gpCatalog.js Integration/Upstream/LICENSE "$assets/Integration/Upstream/"
@@ -21,8 +21,8 @@ cat > "$contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>studio.magicastra.mas-desktop</string>
   <key>CFBundleIconFile</key><string>Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>2</string>
-  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>2.1</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSDesktopFolderUsageDescription</key><string>Read the local MagicAstra engine and model files you installed.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Read your selected projects and local review cuts.</string>
