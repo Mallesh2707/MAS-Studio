@@ -1,0 +1,12 @@
+[
+  {
+    "model": "wan2gp:wan22-t2v",
+    "prompt": "Tight view of a blue feather on a ripple. A drop falls and makes two rings. Hold the camera still.",
+    "aspect_ratio": "9:16"
+  },
+  {
+    "model": "wan2gp:wan22-t2v",
+    "prompt": "At dawn, a kingfisher takes flight from a reed over a quiet river. The reed bends back into place.",
+    "aspect_ratio": "9:16"
+  }
+]
