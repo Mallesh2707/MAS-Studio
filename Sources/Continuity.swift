@@ -216,6 +216,7 @@ extension Studio {
 
     func attachPreviousFrame() {
         guard !busy, batch == nil else { return }
+        guard historyOK else { message = "Repair generation history before verifying an assigned take."; return }
         do {
             let request = try ContinuityRequest(project: p, targetIndex: index)
             let expected = try request.expectedDigest(in: history)

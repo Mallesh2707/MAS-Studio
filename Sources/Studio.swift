@@ -457,6 +457,10 @@ struct Editor: View {
 @main struct MagicAstra:App {
     init() {
         let args = CommandLine.arguments
+        if args.count == 3, args[1] == "--test-continuity" {
+            do { try ContinuityTest.check(args[2]); exit(0) }
+            catch { print(error.localizedDescription); exit(1) }
+        }
         if args.count == 3, args[1] == "--test-studio" {
             do { try StudioTest.check(args[2]); exit(0) }
             catch { print(error.localizedDescription); exit(1) }
