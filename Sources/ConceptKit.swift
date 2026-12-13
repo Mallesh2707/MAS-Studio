@@ -376,7 +376,7 @@ struct SeriesPanel: View {
         guard a.referenceOnly != true, studio.p.seriesID == model.draft.id else { return }
         do {
             let file = try store.file(a, in: model.draft).path
-            if a.kind.canBeKeyframe { studio.p.scenes[studio.index].image = file }
+            if a.kind.canBeKeyframe { studio.p.scenes[studio.index].setManualReference(file) }
             else if a.kind == .footage { studio.p.scenes[studio.index].video = file }
             else if a.kind == .cover { studio.p.cover = file }
             else if a.kind == .music, !a.rights.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

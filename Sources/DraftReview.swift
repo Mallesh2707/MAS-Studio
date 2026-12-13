@@ -36,6 +36,7 @@ enum LocalReview {
     }
 
     static func key(_ shot: Shot) -> String {
+        if let reference = shot.continuityReference { return "continuity-" + reference.sourceSceneID.uuidString.lowercased() }
         let stem = URL(fileURLWithPath: shot.image).deletingPathExtension().lastPathComponent
         let safe = stem.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
         return safe.isEmpty ? "scene" : String(safe.prefix(64))
@@ -48,6 +49,10 @@ enum LocalReview {
             guard let url=file(shot.image,types:["png","jpg","jpeg","webp","heic","tiff","bmp"]),
                   let data=try? Data(contentsOf:url, options:.mappedIfSafe) else {return nil}
             hash.update(data: data)
+        }
+        if let reference = shot.continuityReference {
+            guard reference.isCurrent(for: shot, in: owner) else { return nil }
+            hash.update(data: Data(reference.signature.utf8))
         }
         let spec=owner.motion ?? RenderSettings()
         hash.update(data: Data(spec.signature.utf8))

@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 struct MotionDesk: View {
     @ObservedObject var studio:Studio
     private var selected:Shot {studio.p.scenes[studio.index]}
-    private var take:GenerationRecord? {studio.history.first { $0.state=="Finished" && $0.projectID==studio.p.id && $0.sceneID==selected.id && $0.outputPath != nil }}
+    private var take:GenerationRecord? {
+        let takes=studio.history.filter { $0.state=="Finished" && $0.projectID==studio.p.id && $0.sceneID==selected.id && $0.outputPath != nil }
+        return takes.first(where:studio.takeMatchesContinuity) ?? takes.first
+    }
     private var sceneColumn:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
@@ -54,13 +57,14 @@ struct MotionDesk: View {
                 .font(.body).scrollContentBackground(.hidden).padding(9).frame(minHeight:84,idealHeight:118,maxHeight:150)
                 .background(.background,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(.quaternary))
             HStack {
-                Button("Reference image…"){ if let src=studio.choose([.image]) {studio.p.scenes[studio.index].image=src.path} }
+                Button("Reference image…"){ if let src=studio.choose([.image]) {studio.p.scenes[studio.index].setManualReference(src.path)} }
                 if selected.image.isEmpty {Text("Text to video").foregroundStyle(.secondary)}
                 else {
                     Text(URL(fileURLWithPath:selected.image).lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    Button("Clear"){studio.p.scenes[studio.index].image=""}
+                    Button("Clear"){studio.p.scenes[studio.index].setManualReference("")}
                 }
             }
+            ContinuityPanel(studio:studio)
             HStack {
                 Button("Generate take"){studio.generate(selected,draft:true)}.buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(selected.prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
@@ -77,13 +81,13 @@ struct MotionDesk: View {
                 HStack {
                     Image(systemName:"play.rectangle.fill").font(.largeTitle).foregroundStyle(Color.accentColor)
                     VStack(alignment:.leading){
-                        Text("Latest take").font(.headline)
+                        Text(selected.continuityReference == nil ? "Latest take" : (studio.takeMatchesContinuity(t) ? "Latest matching take" : "Earlier take · different reference")).font(.headline)
                         Text((t.recipe?.title ?? t.operation) + " · " + t.started.formatted()).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     SourceDetailButton(file:URL(fileURLWithPath:file),landscape:studio.p.landscape)
                     Button("Play"){studio.openMovie(file)}
-                    Button(selected.video==file ? "Selected" : "Use take"){studio.assign(t)}.disabled(selected.video==file)
+                    Button(selected.video==file ? "Selected" : "Use take"){studio.assign(t)}.disabled(selected.video==file || !studio.takeMatchesContinuity(t))
                 }
                 if t.operation != "Restore detail" {
                     Button("Restore detail") { studio.restoreDetail(file,expectedDigest:t.digest) }

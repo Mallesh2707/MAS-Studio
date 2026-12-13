@@ -84,6 +84,8 @@ extension Studio {
             return
         }
         let shot = p.scenes[index], id = UUID()
+        let origin = history.first { $0.projectID == p.id && $0.sceneID == shot.id &&
+            $0.state == "Finished" && $0.outputPath == path }
         let destination = queue.deletingLastPathComponent().appendingPathComponent("Exports")
             .resolvingSymlinksInPath().appendingPathComponent("Detail-\(id.uuidString).mp4")
         var item = GenerationRecord(id: id, projectID: p.id, sceneID: shot.id, projectName: p.name,
@@ -153,6 +155,7 @@ extension Studio {
                 }.value
                 guard !stopped, let i = history.firstIndex(where: { $0.id == id }) else { return }
                 history[i].digest = receipt.sha256
+                if origin?.digest == source.sha256 { history[i].continuitySignature = origin?.continuitySignature }
                 lastMovie = destination.path
                 progress = 1
                 message = "Saved \(receipt.width) × \(receipt.height). Compare faces and motion before using this take."
@@ -211,9 +214,16 @@ extension Studio {
         } catch {message=error.localizedDescription}
     }
     func assign(_ item:GenerationRecord) {
-        guard !busy, item.projectID==p.id, item.sceneID==p.scenes[index].id,
-              let path=item.outputPath, let digest=item.digest, FileDigest.sha256(path)==digest,
-              LocalReview.movie(path) != nil else {message="Check the scene and saved movie before assigning it.";return}
+        guard !busy, item.state == "Finished", item.projectID==p.id, item.sceneID==p.scenes[index].id,
+              let path=item.outputPath, let digest=item.digest,
+              let local=LocalReview.movie(path), FileDigest.sha256(local.path)==digest
+        else {message="Check the scene and saved movie before assigning it.";return}
+        if let reference=p.scenes[index].continuityReference {
+            guard reference.isCurrent(for:p.scenes[index],in:p), takeMatchesContinuity(item) else {
+                message="This take does not match a valid continuity reference. Refresh or clear the reference, or choose a matching take."
+                return
+            }
+        }
         p.scenes[index].video=path
         message="Selected this take for scene \(index+1). Save your project to keep the change."
     }

@@ -14,6 +14,7 @@ struct Shot: Codable, Identifiable {
     var captionPosition: String?
     var captionEmphasis: String?
     var styles: Set<SceneStyle>?
+    var continuityReference: ContinuityReference?
     var image="", prompt="", video="", voice="", hindi="", caption=""
 }
 struct Project: Codable, Identifiable {
@@ -65,6 +66,7 @@ struct Job: Codable, Identifiable {
     @Published var lastMovie: String?
     @Published var batch: (Project, [Shot])?
     var projectURL: URL?, process: Process?, stopped=false
+    var continuityTask: Task<ContinuityCapture, Error>?
     @Published var tab = "Motion"
     @Published var progress = 0.0
     @Published var verifiedSettings: RenderSettings?
@@ -156,10 +158,18 @@ struct Job: Codable, Identifiable {
             } catch {busy=false;process=nil;message=error.localizedDescription;finish(false)}
         }
     }
-    func cancel(){ stopped=true; batch=nil; if let proc=process,proc.isRunning {proc.terminate()} }
+    func cancel(){ stopped=true; batch=nil; continuityTask?.cancel(); if let proc=process,proc.isRunning {proc.terminate()} }
     func generate(_ shot:Shot, jobID:UUID?=nil, quick:Bool=false, draft:Bool=false, project:Project?=nil){
         guard !busy, historyOK else { batch=nil; message="Check the current job and history."; return }
         let owner = project ?? p
+        if let reference = shot.continuityReference, !reference.isCurrent(for: shot, in: owner) {
+            batch = nil
+            message = "Continuity reference is stale or missing. Reattach the previous final frame or clear the reference."
+            if let id = jobID, let i = jobs.firstIndex(where: { $0.id == id }) {
+                jobs[i].status = "Failed"; jobs[i].result = message; persist()
+            }
+            return
+        }
         let reviewOnly = quick || draft
         let recordID = jobID ?? UUID()
         history.removeAll { $0.id == recordID }
@@ -171,6 +181,7 @@ struct Job: Codable, Identifiable {
             started: Date(), savedProject: owner.id == p.id ? projectURL : nil)
         record.shotKey = key
         record.recipe = owner.motion ?? RenderSettings()
+        record.continuitySignature = shot.continuityReference?.signature
         record.outputPath = output.path
         if draft { record.draftFingerprint = LocalReview.fingerprint(shot, owner) }
         addRecord(record)
@@ -345,7 +356,8 @@ struct Editor: View {
                             TextField("Scene end on WAV (seconds)", text: Binding(get: { s.p.scenes[s.index].beatEnd ?? "" }, set: { s.p.scenes[s.index].beatEnd = $0 }))
                             Text("Use cumulative end times. Narration starts with the cover. Captions start on the first moving shot. The final end must match the WAV.").font(.caption)
                         }
-                        asset("Keyframe",$s.p.scenes[s.index].image,[.image])
+                        asset("Keyframe",Binding(get:{s.p.scenes[s.index].image},set:{s.p.scenes[s.index].setManualReference($0)}),[.image])
+                        ContinuityPanel(studio:s)
                         TextField("Motion prompt",text:$s.p.scenes[s.index].prompt,axis:.vertical)
                         DisclosureGroup("Scene Style") {
                             ForEach(SceneStyle.allCases) { style in

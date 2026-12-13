@@ -15,6 +15,7 @@ struct GenerationRecord: Identifiable, Codable {
     var shotKey: String?
     var outputPath: String?
     var draftFingerprint: String?
+    var continuitySignature: String?
     var recipe: RenderSettings?
     var digest: String?
 }
@@ -143,7 +144,10 @@ struct GenerationPanel: View {
                         HStack {
                             Button("Open movie") { studio.openMovie(path) }
                             if record.sceneID == studio.p.scenes[studio.index].id && record.projectID == studio.p.id {
-                                Button("Use in scene") { studio.assign(record) }.disabled(studio.busy)
+                                Button("Use in scene") { studio.assign(record) }.disabled(studio.busy || !studio.takeMatchesContinuity(record))
+                                if !studio.takeMatchesContinuity(record) {
+                                    Text("Different continuity reference").font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             if let recipe=record.recipe {
                                 Text(recipe.title + " · seed " + String(recipe.seed)).font(.caption).foregroundStyle(.secondary)
