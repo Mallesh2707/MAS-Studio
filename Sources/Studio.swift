@@ -34,7 +34,12 @@ struct Project: Codable, Identifiable {
     var duckMusic: Bool? = false
     var motion: RenderSettings?
     var coverFrames: Int?
-    var voiceStyle: String?
+    var voiceStyle: String? = "Court"
+    // Pre-2.2 projects without a stored choice used M1.
+    var narrationStyle: String {
+        get { voiceStyle ?? "M1" }
+        set { voiceStyle = newValue }
+    }
     var landscape=false, scenes=[Shot()]
 }
 enum Destination: String, CaseIterable, Codable {
@@ -267,6 +272,36 @@ struct WorkflowPanel: View {
         }
     }
 }
+private struct HindiNarration: View {
+    @ObservedObject var studio: Studio
+
+    var body: some View {
+        Picker("Hindi voice", selection: $studio.p.narrationStyle) {
+            Text("Royal court · M3").tag("Court")
+            Text("Supertonic 3 · M1").tag("M1")
+            Text("Supertonic 3 · M3").tag("M3")
+        }
+        Text("Hindi narration · up to 300 characters").font(.subheadline)
+        TextEditor(text: Binding(get: { studio.p.voiceParagraph ?? "" },
+                                 set: { studio.p.voiceParagraph = $0 }))
+            .frame(height: 100)
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(.secondary.opacity(0.35)))
+            .accessibilityLabel("Hindi narration")
+        if studio.p.narrationStyle == "Court" {
+            Text("Write one spoken beat per line. Listen for clear names and complete endings.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Button("Generate local Hindi WAV") {
+            let output = root.appendingPathComponent("Exports/Narration-\(UUID()).wav")
+            studio.run(["voice", studio.p.voiceParagraph ?? "", output.path, studio.p.narrationStyle],
+                       output: output) { ok in
+                if ok { studio.p.narrationWAV = output.path }
+            }
+        }
+        .disabled((studio.p.voiceParagraph ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+}
+
 struct Editor: View {
     @StateObject var s=Studio()
     func asset(_ label:String,_ path:Binding<String>,_ types:[UTType])->some View {
@@ -325,17 +360,7 @@ struct Editor: View {
                             Picker("Shot role", selection: Binding(get: { s.p.scenes[s.index].shotRole ?? "Action" }, set: { s.p.scenes[s.index].shotRole = $0 })) {
                                 ForEach(["Wide", "Action", "Reaction"], id: \.self) { Text($0) }
                             }
-                            TextField("Original Hindi paragraph (up to 300 characters)", text: Binding(get: { s.p.voiceParagraph ?? "" }, set: { s.p.voiceParagraph = $0 }), axis: .vertical)
-                            Button("Generate local Hindi WAV") {
-                                let output = root.appendingPathComponent("Exports/Narration-\(UUID()).wav")
-                                s.run(["voice", s.p.voiceParagraph ?? "", output.path, s.p.voiceStyle ?? "M1"], output: output) { ok in
-                                    if ok { s.p.narrationWAV = output.path }
-                                }
-                            }.disabled((s.p.voiceParagraph ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            Picker("Hindi voice",selection: Binding(get:{ s.p.voiceStyle ?? "M1" },set:{ s.p.voiceStyle = $0 })) {
-                                Text("Supertonic 3 · M1").tag("M1")
-                                Text("Supertonic 3 · M3").tag("M3")
-                            }
+                            HindiNarration(studio: s)
                             Picker("Cover duration",selection: Binding(get:{ s.p.coverFrames ?? 30 }, set:{s.p.coverFrames = $0})) {
                                 Text("1.25 s · 30 frames").tag(30)
                                 Text("0.5 s · 12 frames").tag(12)

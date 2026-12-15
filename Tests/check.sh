@@ -7,6 +7,7 @@ python=/opt/homebrew/bin/python3.13
 codesign --verify --deep --strict "$app"
 "$python" -I -B Integration/test_import_oga.py -v
 "$python" -I -B Tests/engine.py -v
+"$python" -I -B Tests/court_voice.py -v
 "$python" -I -B Tests/assembly.py "$app/Contents/Resources/Sources" "$binary"
 "$binary" --test-studio "$PWD/Integration/examples/video_history.json"
 "$binary" --test-studio "$PWD/Integration/examples/settings.json"

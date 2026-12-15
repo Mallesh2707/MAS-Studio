@@ -20,6 +20,12 @@ open ".build/MAS Studio.app"
 
 Choose **Motion → Try sample project** to load two editable prompts with no automatic generation. **Import prompts** reads a selected JSON file. **Export Wan2GP settings** calls the bundled [Open Generative AI](https://github.com/Anil-matcha/Open-Generative-AI/tree/03160dc4748417dee03d06c7d3bbf73873aac294) catalog in JavaScriptCore. It writes a vertical text-to-video settings file for a separate Wan2GP installation. The importer and exporter do not call an online endpoint. [Interchange details and supported inputs](Integration/README.md).
 
+## Version 2.2 · Royal court narration
+
+Open **Scenes**, enable **Cinematic Mythology** and select **Royal court · M3** under **Hindi voice**. Enter up to 300 characters of original Hindi in Devanagari, one spoken beat per line. Choose **Generate local Hindi WAV**. Listen to the new take before setting scene end times. Keep the AI narration disclosure in the finished film.
+
+New projects default to Royal court. It uses the installed Supertonic 3 model and `styles/M3.json`. The stock **M1** and **M3** choices remain available. Older projects keep their saved choice and use M1 if the original file omitted it. Changing the picker leaves the current recording in place until you generate or import another WAV.
+
 ## Version 2.1 · Detail and source review
 
 Choose **Full VAE** in Motion to decode a new performance with the original Wan decoder. Existing projects retain Preview until you switch. **Restore detail** runs a local Real-ESRGAN pass on a short, silent portrait clip, saving a new take with its own receipt. Play the new take at full size before choosing **Use take**. Inspect hair, eyes, hands and fine texture through movement. An upscaler can invent contours and smooth skin.

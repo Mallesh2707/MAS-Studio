@@ -1,4 +1,4 @@
-"""Generate one original Hindi paragraph with the installed stock M1 or M3 voice."""
+"""Generate local Hindi narration using Royal court or a stock voice."""
 import hashlib
 import json
 import os
@@ -11,6 +11,11 @@ import wave
 
 
 def generate(bundle, text, output, style_id):
+    if style_id == "Court":
+        # The new interpreter runs in isolated mode, without our worker's sys.path.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from court_voice import render
+        return render(bundle, text, output)
     if style_id not in ("M1","M3"): raise ValueError("Unsupported voice preset")
     import numpy as np
     import onnxruntime as ort
@@ -49,9 +54,10 @@ def generate(bundle, text, output, style_id):
         print(f"Stock {style_id} Hindi · {seconds:.3f} s · {rate} Hz · SHA-256 {digest}")
 
 
-def launch(root, text, output, style_id="M1"):
-    if style_id not in ("M1","M3"): raise ValueError("Unsupported voice preset")
-    required = [".venv/bin/python", "helper.py", f"styles/{style_id}.json", "MODEL-LICENSE",
+def launch(root, text, output, style_id="Court"):
+    stock = {"Court": "M3", "M1": "M1", "M3": "M3"}.get(style_id)
+    if stock is None: raise ValueError("Unsupported voice preset")
+    required = [".venv/bin/python", "helper.py", f"styles/{stock}.json", "MODEL-LICENSE",
                 "onnx/tts.json", "onnx/unicode_indexer.json"] + [
                 f"onnx/{name}.onnx" for name in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")]
     bundles = [p for p in (root / "Models").glob("VoiceAudition-Supertonic3.*")
